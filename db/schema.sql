@@ -228,3 +228,52 @@ CREATE TABLE IF NOT EXISTS notifications (
     message TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Дополнительные справочники из ветки main (с UUID для совместимости с regions/cities)
+CREATE TABLE IF NOT EXISTS destinations (
+    destination_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    region_id UUID REFERENCES regions(region_id) ON DELETE SET NULL,
+    name VARCHAR(120) UNIQUE NOT NULL,
+    included_subjects TEXT[] NOT NULL DEFAULT '{}',
+    hub_city_name VARCHAR(100) NOT NULL DEFAULT '',
+    hub_code VARCHAR(20) NOT NULL DEFAULT '',
+    lat DOUBLE PRECISION NOT NULL DEFAULT 0,
+    lon DOUBLE PRECISION NOT NULL DEFAULT 0,
+    avg_daily_cost INTEGER NOT NULL DEFAULT 4000,
+    min_days INTEGER NOT NULL DEFAULT 2,
+    features TEXT[] NOT NULL DEFAULT '{}',
+    best_months INTEGER[] NOT NULL DEFAULT '{1,2,3,4,5,6,7,8,9,10,11,12}',
+    description TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS tags (
+    tag_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    slug VARCHAR(50) UNIQUE NOT NULL,
+    name VARCHAR(100) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS destination_tags (
+    destination_id UUID NOT NULL REFERENCES destinations(destination_id) ON DELETE CASCADE,
+    tag_id UUID NOT NULL REFERENCES tags(tag_id) ON DELETE CASCADE,
+    weight REAL NOT NULL DEFAULT 1.0 CHECK (weight >= 0 AND weight <= 1),
+    PRIMARY KEY (destination_id, tag_id)
+);
+
+CREATE TABLE IF NOT EXISTS pois (
+    poi_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    city_id UUID NOT NULL REFERENCES cities(city_id) ON DELETE CASCADE,
+    name VARCHAR(150) NOT NULL,
+    lat DOUBLE PRECISION NOT NULL DEFAULT 0,
+    lon DOUBLE PRECISION NOT NULL DEFAULT 0,
+    duration_min INTEGER NOT NULL DEFAULT 90,
+    open_min INTEGER NOT NULL DEFAULT 540,
+    close_min INTEGER NOT NULL DEFAULT 1260,
+    cost INTEGER NOT NULL DEFAULT 0,
+    tag_slug VARCHAR(50) NOT NULL DEFAULT '',
+    rating REAL NOT NULL DEFAULT 4.5,
+    description TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_cities_region_id ON cities(region_id);
+CREATE INDEX IF NOT EXISTS idx_locations_city_id ON locations(city_id);
+CREATE INDEX IF NOT EXISTS idx_trips_user_id ON trips(user_id, created_at DESC);

@@ -1,23 +1,24 @@
 import asyncpg
-from app.config import settings
-
-pool: asyncpg.Pool | None = None
 
 
-async def init_db_pool() -> None:
-    global pool
-    if pool is None:
-        pool = await asyncpg.create_pool(dsn=settings.db_dsn, min_size=1, max_size=10)
+class DatabasePool:
+    def __init__(self) -> None:
+        self._pool: asyncpg.Pool | None = None
+
+    async def connect(self, dsn: str) -> None:
+        if self._pool is None:
+            self._pool = await asyncpg.create_pool(dsn=dsn, min_size=2, max_size=10)
+
+    async def close(self) -> None:
+        if self._pool is not None:
+            await self._pool.close()
+            self._pool = None
+
+    @property
+    def pool(self) -> asyncpg.Pool:
+        if self._pool is None:
+            raise RuntimeError("Пул подключений к PostgreSQL не инициализирован.")
+        return self._pool
 
 
-async def close_db_pool() -> None:
-    global pool
-    if pool is not None:
-        await pool.close()
-        pool = None
-
-
-def get_pool() -> asyncpg.Pool:
-    if pool is None:
-        raise RuntimeError("Database pool is not initialized")
-    return pool
+db = DatabasePool()

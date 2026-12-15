@@ -11,10 +11,9 @@ def hash_pw(pw: str) -> str:
     return hashlib.sha256(pw.encode("utf-8")).hexdigest()
 
 
-async def main():
+async def main() -> None:
     conn = await asyncpg.connect(DB_DSN)
     try:
-        # 1. Пользователь (персонаж Намджун из пояснительной записки)
         user_id = await conn.fetchval(
             """
             INSERT INTO users (email, password_hash, full_name, departure_city)
@@ -28,7 +27,6 @@ async def main():
             "Славгород",
         )
 
-        # 2. Регионы
         altai_id = await conn.fetchval(
             """
             INSERT INTO regions (name, summary, tags, recommended_budget)
@@ -78,12 +76,16 @@ async def main():
             75000,
         )
 
-        # Очистка справочников перед повторным сидингом
-        await conn.execute("DELETE FROM cities WHERE region_id IN ($1, $2, $3, $4)", altai_id, karelia_id, dagestan_id, krasnodar_id)
-        await conn.execute("DELETE FROM locations WHERE region_id IN ($1, $2, $3, $4)", altai_id, karelia_id, dagestan_id, krasnodar_id)
+        await conn.execute(
+            "DELETE FROM cities WHERE region_id IN ($1, $2, $3, $4)",
+            altai_id, karelia_id, dagestan_id, krasnodar_id,
+        )
+        await conn.execute(
+            "DELETE FROM locations WHERE region_id IN ($1, $2, $3, $4)",
+            altai_id, karelia_id, dagestan_id, krasnodar_id,
+        )
 
-        # 3. Города по регионам (используются для построения 2-4 вариантов цепочек городов)
-        altai_cities = {}
+        altai_cities: dict[str, object] = {}
         for cname in ["Майма", "Чемал", "Акташ", "Усть-Кокса"]:
             altai_cities[cname] = await conn.fetchval(
                 "INSERT INTO cities (region_id, name) VALUES ($1, $2) RETURNING city_id",
@@ -100,7 +102,6 @@ async def main():
         for cname in ["Сочи", "Геленджик", "Абрау-Дюрсо", "Красная Поляна"]:
             await conn.execute("INSERT INTO cities (region_id, name) VALUES ($1, $2)", krasnodar_id, cname)
 
-        # 4. Локации (с временем посещения visit_time_minutes, стоимостью cost и текстовым address)
         cat_nature = await conn.fetchval(
             """
             INSERT INTO location_categories (code, name)
@@ -205,7 +206,6 @@ async def main():
             300,
         )
 
-        # Отзывы, особенности и фото для карточек локаций
         for lid, author, txt in [
             (loc_chertov, "Ольга", "Невероятный вид на излучину Катуни, подъём вполне посильный."),
             (loc_kamysh, "Анастасия", "Лучше идти через подвесной мост, водопад очень живописный."),
@@ -228,7 +228,6 @@ async def main():
                 lid,
             )
 
-        # 5. Один предзаполненный маршрут в профиле пользователя
         existing_trip = await conn.fetchval("SELECT trip_id FROM trips WHERE user_id = $1 LIMIT 1", user_id)
         if not existing_trip:
             sdate = date(2026, 5, 29)
