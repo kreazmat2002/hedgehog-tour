@@ -1,5 +1,7 @@
 import asyncpg
 
+from app.config import settings
+
 
 class DatabasePool:
     def __init__(self) -> None:
@@ -22,3 +24,15 @@ class DatabasePool:
 
 
 db = DatabasePool()
+
+
+async def init_db_pool() -> None:
+    await db.connect(settings.db_dsn)
+
+
+async def close_db_pool() -> None:
+    await db.close()
+
+
+def get_pool() -> asyncpg.Pool:
+    return db.pool

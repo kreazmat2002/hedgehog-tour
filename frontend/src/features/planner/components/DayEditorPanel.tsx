@@ -6,12 +6,19 @@ export interface StopItem {
   location_id: string | null;
   order_index: number;
   start_time: string;
+  end_time?: string;
   visit_duration_minutes: number;
   visit_cost: number;
   city_name: string;
   title: string;
   address_text: string;
+  description?: string;
+  notes?: string;
+  stop_kind?: string;
+  photo_url?: string | null;
   is_replaced: boolean;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 export interface DayPlan {

@@ -1,9 +1,11 @@
 import hashlib
 from datetime import datetime, timedelta, timezone
 from typing import Optional
+
 import jwt
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, EmailStr
+
 from app.config import settings
 from app.db import get_pool
 
@@ -35,6 +37,15 @@ def _create_token(user_id: str, email: str) -> str:
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
 
+def _user_payload(row) -> dict:
+    return {
+        "id": str(row["user_id"]),
+        "email": row["email"],
+        "full_name": row["full_name"],
+        "default_departure_city": row["departure_city"] or "Славгород",
+    }
+
+
 async def get_current_user(authorization: Optional[str] = Header(default=None)) -> dict:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Требуется авторизация")
@@ -50,6 +61,9 @@ async def get_current_user(authorization: Optional[str] = Header(default=None)) 
 async def register(req: RegisterRequest):
     if len(req.password) < 6:
         raise HTTPException(status_code=400, detail="Пароль должен быть не короче 6 символов")
+    if not req.full_name.strip():
+        raise HTTPException(status_code=400, detail="Укажите имя пользователя")
+
     pool = get_pool()
     async with pool.acquire() as conn:
         existing = await conn.fetchval("SELECT user_id FROM users WHERE email = $1", req.email.lower())
@@ -58,9 +72,9 @@ async def register(req: RegisterRequest):
 
         row = await conn.fetchrow(
             """
-            INSERT INTO users (email, password_hash, full_name, default_departure_city)
+            INSERT INTO users (email, password_hash, full_name, departure_city)
             VALUES ($1, $2, $3, $4)
-            RETURNING user_id, email, full_name, default_departure_city
+            RETURNING user_id, email, full_name, departure_city
             """,
             req.email.lower(),
             _hash_pw(req.password),
@@ -68,15 +82,7 @@ async def register(req: RegisterRequest):
             req.default_departure_city.strip() or "Славгород",
         )
         token = _create_token(str(row["user_id"]), row["email"])
-        return {
-            "token": token,
-            "user": {
-                "id": str(row["user_id"]),
-                "email": row["email"],
-                "full_name": row["full_name"],
-                "default_departure_city": row["default_departure_city"],
-            },
-        }
+        return {"token": token, "user": _user_payload(row)}
 
 
 @router.post("/auth/login")
@@ -84,22 +90,14 @@ async def login(req: LoginRequest):
     pool = get_pool()
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
-            "SELECT user_id, email, password_hash, full_name, default_departure_city FROM users WHERE email = $1",
+            "SELECT user_id, email, password_hash, full_name, departure_city FROM users WHERE email = $1",
             req.email.lower(),
         )
         if not row or row["password_hash"] != _hash_pw(req.password):
             raise HTTPException(status_code=401, detail="Неверный e-mail или пароль")
 
         token = _create_token(str(row["user_id"]), row["email"])
-        return {
-            "token": token,
-            "user": {
-                "id": str(row["user_id"]),
-                "email": row["email"],
-                "full_name": row["full_name"],
-                "default_departure_city": row["default_departure_city"],
-            },
-        }
+        return {"token": token, "user": _user_payload(row)}
 
 
 @router.get("/profile")
@@ -107,7 +105,7 @@ async def get_profile(current_user: dict = Depends(get_current_user)):
     pool = get_pool()
     async with pool.acquire() as conn:
         user_row = await conn.fetchrow(
-            "SELECT user_id, email, full_name, default_departure_city FROM users WHERE user_id = $1::uuid",
+            "SELECT user_id, email, full_name, departure_city FROM users WHERE user_id = $1::uuid",
             current_user["id"],
         )
         if not user_row:
@@ -116,21 +114,16 @@ async def get_profile(current_user: dict = Depends(get_current_user)):
         trips_rows = await conn.fetch(
             """
             SELECT trip_id, title, region_name, departure_city, start_date, end_date,
-                   days_count, budget, total_cost, transport_type
+                   days_count, budget, total_cost, transport_name
             FROM trips
-            WHERE user_id = $1::uuid AND is_saved = TRUE
+            WHERE user_id = $1::uuid AND is_template = FALSE
             ORDER BY created_at DESC
             """,
             current_user["id"],
         )
 
         return {
-            "user": {
-                "id": str(user_row["user_id"]),
-                "email": user_row["email"],
-                "full_name": user_row["full_name"],
-                "default_departure_city": user_row["default_departure_city"],
-            },
+            "user": _user_payload(user_row),
             "trips_count": len(trips_rows),
             "saved_trips": [
                 {
@@ -143,7 +136,7 @@ async def get_profile(current_user: dict = Depends(get_current_user)):
                     "days_count": int(t["days_count"]),
                     "budget": float(t["budget"]),
                     "total_cost": float(t["total_cost"]),
-                    "transport_type": t["transport_type"],
+                    "transport_type": t["transport_name"],
                 }
                 for t in trips_rows
             ],

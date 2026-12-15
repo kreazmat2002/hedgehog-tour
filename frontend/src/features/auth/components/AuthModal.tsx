@@ -25,15 +25,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess, onCancel }) => 
         mode === "login"
           ? await apiRequest<AuthResponse>("/api/auth/login", {
               method: "POST",
-              body: JSON.stringify({ email, password }),
+              body: JSON.stringify({ email: email.trim(), password }),
             })
           : await apiRequest<AuthResponse>("/api/auth/register", {
               method: "POST",
               body: JSON.stringify({
-                full_name: fullName,
-                email,
+                full_name: fullName.trim(),
+                email: email.trim(),
                 password,
-                default_departure_city: city,
+                default_departure_city: city.trim() || "Славгород",
               }),
             });
       setAuthToken(res.token);
@@ -45,71 +45,98 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess, onCancel }) => 
     }
   };
 
+  const switchMode = (next: "login" | "register") => {
+    setMode(next);
+    setError(null);
+  };
+
   return (
-    <div className="panel">
-      <div className="header-bar" style={{ marginBottom: 12 }}>
-        <h2 style={{ margin: 0 }}>{mode === "login" ? "Вход" : "Регистрация"}</h2>
-        <button type="button" className="btn-light" onClick={onCancel}>
-          Назад
+    <div className="panel auth-card">
+      <div className="auth-top">
+        <button type="button" className="icon-back" onClick={onCancel} aria-label="Назад">
+          ←
         </button>
+        <div className="auth-logo">
+          <span className="brand-badge brand-badge-lg">🦔</span>
+          <span className="brand-name">ёжтур</span>
+        </div>
       </div>
 
-      <div className="chip-row" style={{ marginBottom: 14 }}>
-        <button
-          type="button"
-          className={mode === "login" ? "btn-green" : "btn-light"}
-          onClick={() => setMode("login")}
-        >
-          Войти
-        </button>
-        <button
-          type="button"
-          className={mode === "register" ? "btn-green" : "btn-light"}
-          onClick={() => setMode("register")}
-        >
-          Создать аккаунт
-        </button>
-      </div>
+      <div className="auth-tagline">Умный планировщик детальных путешествий</div>
+      <h2 className="auth-heading">{mode === "login" ? "Вход" : "Создать аккаунт"}</h2>
 
-      <form onSubmit={handleSubmit} style={{ display: "grid", gap: 10 }}>
+      <form onSubmit={handleSubmit} className="auth-form">
         {mode === "register" && (
           <>
-            <input
-              className="field-input"
-              placeholder="Имя"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              required
-            />
-            <input
-              className="field-input"
-              placeholder="Город отправления по умолчанию"
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-            />
+            <div className="input-with-icon">
+              <span className="input-icon">👤</span>
+              <input
+                className="field-input"
+                placeholder="Имя"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                required
+              />
+            </div>
+            <div className="input-with-icon">
+              <span className="input-icon">🏙</span>
+              <input
+                className="field-input"
+                placeholder="Город отправления по умолчанию"
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+              />
+            </div>
           </>
         )}
-        <input
-          className="field-input"
-          type="email"
-          placeholder="E-mail"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
-        <input
-          className="field-input"
-          type="password"
-          placeholder="Пароль"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
-        {error && <div style={{ color: "#c62828", fontSize: 13 }}>{error}</div>}
-        <button type="submit" className="btn-green" disabled={loading}>
+        <div className="input-with-icon">
+          <span className="input-icon">✉</span>
+          <input
+            className="field-input"
+            type="email"
+            placeholder="your@email.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+        </div>
+        <div className="input-with-icon">
+          <span className="input-icon">🔒</span>
+          <input
+            className="field-input"
+            type="password"
+            placeholder="Введите пароль"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            minLength={mode === "register" ? 6 : undefined}
+          />
+        </div>
+
+        {error && <div className="error-box">{error}</div>}
+
+        <button type="submit" className="btn-green auth-submit" disabled={loading}>
           {loading ? "Подождите..." : mode === "login" ? "Войти" : "Зарегистрироваться"}
         </button>
       </form>
+
+      <div className="auth-footer">
+        {mode === "login" ? (
+          <>
+            Нет аккаунта?{" "}
+            <button type="button" className="link-btn" onClick={() => switchMode("register")}>
+              Зарегистрироваться
+            </button>
+          </>
+        ) : (
+          <>
+            Уже есть аккаунт?{" "}
+            <button type="button" className="link-btn" onClick={() => switchMode("login")}>
+              Войти
+            </button>
+          </>
+        )}
+      </div>
     </div>
   );
 };

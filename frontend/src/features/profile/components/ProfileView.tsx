@@ -28,6 +28,12 @@ interface ProfileViewProps {
   onBackToPlanner: () => void;
 }
 
+function formatDate(iso: string): string {
+  const d = new Date(`${iso}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+}
+
 export const ProfileView: React.FC<ProfileViewProps> = ({
   user,
   onLogout,
@@ -36,26 +42,62 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 }) => {
   const [trips, setTrips] = useState<SavedTripSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
     apiRequest<ProfileResponse>("/api/profile")
       .then((res) => setTrips(res.saved_trips))
+      .catch((err) => setError(err instanceof Error ? err.message : "Не удалось загрузить профиль"))
       .finally(() => setLoading(false));
   }, []);
 
+  const handleDeleteTrip = async (trip: SavedTripSummary) => {
+    if (
+      !window.confirm(
+        `Удалить маршрут «${trip.title}»? Это действие нельзя отменить.`
+      )
+    ) {
+      return;
+    }
+    setActionError(null);
+    setDeletingId(trip.id);
+    try {
+      await apiRequest(`/api/trips/${trip.id}`, { method: "DELETE" });
+      setTrips((prev) => prev.filter((item) => item.id !== trip.id));
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Не удалось удалить маршрут");
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const initials =
+    user.full_name
+      .split(" ")
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase())
+      .join("") || "Ё";
+
   return (
     <div>
-      <div className="panel header-bar">
-        <div>
-          <h2 style={{ margin: "0 0 4px" }}>{user.full_name}</h2>
-          <div style={{ color: "var(--text-muted)", fontSize: 14 }}>
-            {user.email} · Город отправления: {user.default_departure_city}
+      <div className="panel profile-card">
+        <div className="profile-top">
+          <div className="profile-avatar">{initials}</div>
+          <div className="profile-info">
+            <h2 className="profile-name">{user.full_name}</h2>
+            <div className="profile-sub">
+              {user.email} · Город отправления: {user.default_departure_city}
+            </div>
+            <div className="profile-count">Сохранённых поездок: {trips.length}</div>
           </div>
-          <div style={{ marginTop: 6, fontWeight: 600 }}>
-            Сохранённых маршрутов: {trips.length}
-          </div>
+          <button type="button" className="icon-back" onClick={onLogout} title="Выйти">
+            ⏻
+          </button>
         </div>
-        <div className="chip-row">
+        <div className="chip-row profile-actions">
           <button type="button" className="btn-light" onClick={onBackToPlanner}>
             К планировщику
           </button>
@@ -66,31 +108,57 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       </div>
 
       <div className="panel">
-        <h3 style={{ marginTop: 0 }}>Сохранённые маршруты</h3>
+        <h2 className="section-title">Ваши путешествия</h2>
+        <div className="section-subtitle">Все сгенерированные вами поездки</div>
+        {actionError && <div className="error-box">{actionError}</div>}
         {loading ? (
-          <div>Загрузка...</div>
+          <div className="empty-state">Загрузка...</div>
+        ) : error ? (
+          <div className="error-box">{error}</div>
         ) : trips.length === 0 ? (
-          <div style={{ color: "var(--text-muted)" }}>Пока нет сохранённых маршрутов.</div>
+          <div className="empty-state">Пока нет сохранённых маршрутов.</div>
         ) : (
-          <div style={{ display: "grid", gap: 10 }}>
+          <div className="trips-grid">
             {trips.map((t) => (
-              <div
-                key={t.id}
-                className="item-card"
-                style={{ background: "var(--brand-green)", color: "#fff" }}
-              >
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 16 }}>{t.title}</div>
-                  <div style={{ fontSize: 13 }}>
-                    {t.departure_city} → {t.region_name} · {t.start_date} — {t.end_date} ({t.days_count} дн.)
+              <div key={t.id} className="trip-card">
+                <div className="trip-card-title">{t.title}</div>
+                <div className="trip-card-route">
+                  {t.departure_city} → {t.region_name}
+                </div>
+                <div className="trip-card-meta">
+                  <div>
+                    <div className="trip-card-label">Бюджет</div>
+                    <div>{t.budget.toLocaleString("ru-RU")} ₽</div>
                   </div>
-                  <div style={{ fontSize: 13, marginTop: 4 }}>
-                    Итого: {t.total_cost.toLocaleString("ru-RU")} ₽ · Бюджет: {t.budget.toLocaleString("ru-RU")} ₽
+                  <div>
+                    <div className="trip-card-label">Даты</div>
+                    <div>
+                      {formatDate(t.start_date)} — {formatDate(t.end_date)}
+                    </div>
                   </div>
                 </div>
-                <button type="button" className="btn-light" onClick={() => onOpenTrip(t.id)}>
-                  Открыть
-                </button>
+                <div className="trip-card-bottom">
+                  <span>
+                    Итого: {t.total_cost.toLocaleString("ru-RU")} ₽ · {t.days_count} дн.
+                  </span>
+                  <div className="trip-card-actions">
+                    <button
+                      type="button"
+                      className="btn-white-sm"
+                      onClick={() => onOpenTrip(t.id)}
+                    >
+                      Открыть
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-white-sm btn-delete-sm"
+                      onClick={() => handleDeleteTrip(t)}
+                      disabled={deletingId === t.id}
+                    >
+                      {deletingId === t.id ? "Удаляем..." : "Удалить"}
+                    </button>
+                  </div>
+                </div>
               </div>
             ))}
           </div>

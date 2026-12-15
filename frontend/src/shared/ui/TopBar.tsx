@@ -14,24 +14,28 @@ export const TopBar: React.FC<TopBarProps> = ({
   onNotifications,
 }) => {
   return (
-    <header className="panel header-bar">
+    <header className="topbar">
       <button type="button" className="brand-btn" onClick={onHome}>
         <span className="brand-badge">🦔</span>
-        <span>Ёжтур</span>
+        <span className="brand-name">ёжтур</span>
       </button>
 
-      <div className="chip-row">
+      <div className="topbar-actions">
         <button
           type="button"
-          className="btn-light"
+          className="icon-btn"
           onClick={onNotifications}
           aria-label="Уведомления"
           title="Уведомления"
         >
           🔔
         </button>
-        <button type="button" className="btn-green" onClick={onAuthOrProfile}>
-          {userFullName ? `Профиль · ${userFullName}` : "Войти"}
+        <button
+          type="button"
+          className={userFullName ? "btn-green btn-sm" : "btn-plain"}
+          onClick={onAuthOrProfile}
+        >
+          {userFullName ? `Профиль · ${userFullName.split(" ")[0]}` : "Войти"}
         </button>
       </div>
     </header>

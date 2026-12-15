@@ -7,13 +7,15 @@ interface NotificationsEmptyViewProps {
 export const NotificationsEmptyView: React.FC<NotificationsEmptyViewProps> = ({ onBack }) => {
   return (
     <div className="panel">
-      <div className="header-bar" style={{ marginBottom: 12 }}>
-        <h2 style={{ margin: 0 }}>Уведомления</h2>
-        <button type="button" className="btn-light" onClick={onBack}>
-          Назад
+      <div className="route-topbar">
+        <button type="button" className="icon-back" onClick={onBack} aria-label="Назад">
+          ←
         </button>
+        <h2 className="route-topbar-title">Уведомления</h2>
+        <span style={{ width: 40 }} />
       </div>
-      <div style={{ padding: "28px 12px", textAlign: "center", color: "var(--text-muted)" }}>
+      <div className="empty-state">
+        <div style={{ fontSize: 36, marginBottom: 8 }}>🔔</div>
         Уведомлений пока нет.
       </div>
     </div>

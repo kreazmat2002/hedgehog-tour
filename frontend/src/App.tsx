@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import "./styles/ezhtur.css";
 import { apiRequest, getAuthToken, setAuthToken } from "./shared/api/httpClient";
 import { TopBar } from "./shared/ui/TopBar";
@@ -9,12 +9,14 @@ import { NotificationsEmptyView } from "./features/profile/components/Notificati
 import { InterestBubbles } from "./features/planner/components/InterestBubbles";
 import { DayEditorPanel, DayPlan, StopItem } from "./features/planner/components/DayEditorPanel";
 import { MapTabView } from "./features/planner/components/MapTabView";
+import { LocationDetailModal } from "./features/planner/components/LocationDetailModal";
 
 interface RegionItem {
   id: string;
   slug: string;
   name: string;
   summary: string;
+  tags?: string[];
   min_budget: number;
 }
 
@@ -30,6 +32,7 @@ interface CityVariantItem {
 
 interface TripDetail {
   trip_id: string | null;
+  region_id?: string | null;
   title: string;
   region_name: string;
   departure_city: string;
@@ -42,10 +45,12 @@ interface TripDetail {
   preferences: Record<string, string[]>;
   free_text_wishes: string;
   is_saved: boolean;
+  cover_photo_url?: string | null;
   days: DayPlan[];
 }
 
 type ViewState =
+  | "welcome"
   | "params"
   | "regions"
   | "cities"
@@ -54,8 +59,114 @@ type ViewState =
   | "profile"
   | "notifications";
 
+type StopKind = "departure" | "return" | "transfer" | "hotel" | "location";
+
+function parseRuDate(iso: string): Date | null {
+  const d = new Date(`${iso}T00:00:00`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function formatDayLabel(iso: string): string {
+  const d = parseRuDate(iso);
+  if (!d) return iso;
+  return d.toLocaleDateString("ru-RU", { day: "numeric", month: "long", weekday: "short" });
+}
+
+function formatRange(startIso: string, endIso: string): string {
+  const start = parseRuDate(startIso);
+  const end = parseRuDate(endIso);
+  if (!start || !end) return `${startIso} — ${endIso}`;
+  const sameYear = start.getFullYear() === end.getFullYear();
+  const startText = start.toLocaleDateString("ru-RU", {
+    day: "numeric",
+    month: "long",
+    ...(sameYear ? {} : { year: "numeric" }),
+  });
+  const endText = end.toLocaleDateString("ru-RU", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  return `${startText} — ${endText}`;
+}
+
+function formatDuration(minutes: number): string {
+  const total = Math.max(0, Math.round(Number(minutes) || 0));
+  const hours = Math.floor(total / 60);
+  const mins = total % 60;
+  if (hours && mins) return `${hours} ч ${mins} мин`;
+  if (hours) return `${hours} ч`;
+  return `${mins} мин`;
+}
+
+function getStopKind(stop: StopItem): StopKind {
+  const raw = (stop.stop_kind || "").toLowerCase();
+  if (
+    raw === "departure" ||
+    raw === "return" ||
+    raw === "transfer" ||
+    raw === "hotel" ||
+    raw === "location"
+  ) {
+    return raw;
+  }
+  const t = (stop.title || "").toLowerCase();
+  if (t.startsWith("выезд")) return "departure";
+  if (t.startsWith("возвращение")) return "return";
+  if (t.startsWith("переезд") || t.startsWith("трансфер")) return "transfer";
+  if (t.startsWith("заселение") || t.startsWith("размещение") || t.startsWith("проживание")) {
+    return "hotel";
+  }
+  return "location";
+}
+
+function stopIcon(stop: StopItem): string {
+  const kind = getStopKind(stop);
+  const t = (stop.title || "").toLowerCase();
+  if (kind === "hotel") return "🏨";
+  if (kind === "return") return "🏠";
+  if (kind === "departure" || kind === "transfer") {
+    if (t.includes("самолёт") || t.includes("самолет")) return "✈️";
+    if (t.includes("поезд")) return "🚆";
+    if (t.includes("автобус")) return "🚌";
+    return "🚗";
+  }
+  if (t.includes("водопад") || t.includes("озер") || t.includes("река")) return "💧";
+  if (t.includes("крепост") || t.includes("музе")) return "🏰";
+  if (t.includes("парк") || t.includes("набереж") || t.includes("каньон")) return "🌲";
+  if (t.includes("смотров") || t.includes("гора") || t.includes("палец")) return "⛰";
+  return "📍";
+}
+
+const StopVisual: React.FC<{ stop: StopItem }> = ({ stop }) => {
+  const [failed, setFailed] = useState(false);
+  const kind = getStopKind(stop);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [stop.photo_url]);
+
+  if (stop.photo_url && !failed) {
+    return (
+      <img
+        className="stop-thumb"
+        src={stop.photo_url}
+        alt=""
+        loading="lazy"
+        onError={() => setFailed(true)}
+      />
+    );
+  }
+
+  return (
+    <div className={`stop-icon stop-icon-${kind}`} aria-hidden="true">
+      {stopIcon(stop)}
+    </div>
+  );
+};
+
 export const App: React.FC = () => {
-  const [view, setView] = useState<ViewState>("params");
+  const [view, setView] = useState<ViewState>("welcome");
   const [user, setUser] = useState<UserProfile | null>(null);
 
   // Форма параметров
@@ -65,7 +176,7 @@ export const App: React.FC = () => {
   const [budget, setBudget] = useState(120000);
   const [transportType, setTransportType] = useState("Автомобиль");
   const [preferences, setPreferences] = useState<Record<string, string[]>>({
-    "Горы": ["Виды и смотровые"],
+    Горы: ["Виды и смотровые"],
   });
   const [freeTextWishes, setFreeTextWishes] = useState("");
 
@@ -79,7 +190,15 @@ export const App: React.FC = () => {
   const [tab, setTab] = useState<"list" | "map">("list");
   const [selectedDayNum, setSelectedDayNum] = useState<number>(1);
   const [editingDayNum, setEditingDayNum] = useState<number | null>(null);
+  const [locationId, setLocationId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState<string | null>(null);
+
+  // Действие, которое нужно продолжить после входа/регистрации
+  const [pendingSave, setPendingSave] = useState(false);
+  const [pendingEditDay, setPendingEditDay] = useState<number | null>(null);
+  const saveInFlightRef = useRef(false);
 
   useEffect(() => {
     if (getAuthToken()) {
@@ -89,42 +208,30 @@ export const App: React.FC = () => {
     }
   }, []);
 
+  const describeError = (err: unknown, fallback: string) =>
+    err instanceof Error && err.message ? err.message : fallback;
+
+  const goHome = () => {
+    setView("welcome");
+    setTrip(null);
+    setSelectedRegion(null);
+    setCityVariants([]);
+    setEditingDayNum(null);
+    setPendingSave(false);
+    setPendingEditDay(null);
+    setError(null);
+    setMessage(null);
+  };
+
   const handleFindRegions = async (e: React.FormEvent) => {
     e.preventDefault();
     setMessage(null);
-    const list = await apiRequest<RegionItem[]>("/api/trips/regions", {
-      method: "POST",
-      body: JSON.stringify({
-        departure_city: departureCity,
-        start_date: startDate,
-        end_date: endDate,
-        budget,
-        transport_type: transportType,
-        preferences,
-        free_text_wishes: freeTextWishes,
-      }),
-    });
-    setRegions(list);
-    setView("regions");
-  };
-
-  const handleChooseRegion = async (reg: RegionItem) => {
-    setMessage(null);
-    setSelectedRegion(reg);
-    const variants = await apiRequest<CityVariantItem[]>(`/api/trips/regions/${reg.id}/city-variants`);
-    setCityVariants(variants);
-    setView("cities");
-  };
-
-  const handleChooseCityVariant = async (variant: CityVariantItem) => {
-    if (!selectedRegion) return;
-    setMessage(null);
-    const built = await apiRequest<TripDetail>("/api/trips/build", {
-      method: "POST",
-      body: JSON.stringify({
-        region_id: selectedRegion.id,
-        variant_id: variant.id,
-        params: {
+    setError(null);
+    setLoading("regions");
+    try {
+      const list = await apiRequest<RegionItem[]>("/api/trips/regions", {
+        method: "POST",
+        body: JSON.stringify({
           departure_city: departureCity,
           start_date: startDate,
           end_date: endDate,
@@ -132,27 +239,108 @@ export const App: React.FC = () => {
           transport_type: transportType,
           preferences,
           free_text_wishes: freeTextWishes,
-        },
-      }),
-    });
-    setTrip(built);
-    setSelectedDayNum(1);
-    setEditingDayNum(null);
-    setView("route");
+        }),
+      });
+      setRegions(list);
+      setView("regions");
+    } catch (err) {
+      setError(describeError(err, "Не удалось подобрать регионы. Проверьте соединение с сервером."));
+    } finally {
+      setLoading(null);
+    }
   };
 
-  const handleSaveTripToProfile = async () => {
-    if (!trip) return;
+  const handleChooseRegion = async (reg: RegionItem) => {
+    setMessage(null);
+    setError(null);
+    setLoading("variants");
+    try {
+      setSelectedRegion(reg);
+      const variants = await apiRequest<CityVariantItem[]>(
+        `/api/trips/regions/${reg.id}/city-variants`
+      );
+      setCityVariants(variants);
+      setView("cities");
+    } catch (err) {
+      setError(describeError(err, "Не удалось загрузить варианты маршрута по городам."));
+    } finally {
+      setLoading(null);
+    }
+  };
+
+  const handleChooseCityVariant = async (variant: CityVariantItem) => {
+    if (!selectedRegion) return;
+    setMessage(null);
+    setError(null);
+    setLoading("build");
+    try {
+      const built = await apiRequest<TripDetail>("/api/trips/build", {
+        method: "POST",
+        body: JSON.stringify({
+          region_id: selectedRegion.id,
+          variant_id: variant.id || null,
+          params: {
+            departure_city: departureCity,
+            start_date: startDate,
+            end_date: endDate,
+            budget,
+            transport_type: transportType,
+            preferences,
+            free_text_wishes: freeTextWishes,
+          },
+        }),
+      });
+      setTrip(built);
+      setSelectedDayNum(built.days[0]?.day_number ?? 1);
+      setEditingDayNum(null);
+      setTab("list");
+      setView("route");
+    } catch (err) {
+      setError(describeError(err, "Не удалось открыть маршрут."));
+    } finally {
+      setLoading(null);
+    }
+  };
+
+  const performSaveTrip = async (toSave: TripDetail) => {
+    if (saveInFlightRef.current) return;
+    saveInFlightRef.current = true;
+    setError(null);
+    setMessage(null);
+    setLoading("save");
+    try {
+      const saved = await apiRequest<{ trip_id: string; total_cost: number }>("/api/trips/save", {
+        method: "POST",
+        body: JSON.stringify(toSave),
+      });
+      setTrip((prev) =>
+        prev
+          ? {
+              ...prev,
+              trip_id: saved.trip_id,
+              total_cost: saved.total_cost,
+              is_saved: true,
+            }
+          : prev
+      );
+      setMessage("Маршрут сохранён в вашем профиле.");
+    } catch (err) {
+      setError(describeError(err, "Не удалось сохранить маршрут."));
+    } finally {
+      saveInFlightRef.current = false;
+      setLoading(null);
+    }
+  };
+
+  const handleSaveTripToProfile = () => {
+    if (!trip || loading === "save" || trip.is_saved) return;
     if (!user) {
+      setError(null);
+      setPendingSave(true);
       setView("auth");
       return;
     }
-    const saved = await apiRequest<{ trip_id: string; total_cost: number }>("/api/trips/save", {
-      method: "POST",
-      body: JSON.stringify(trip),
-    });
-    setTrip({ ...trip, trip_id: saved.trip_id, total_cost: saved.total_cost, is_saved: true });
-    setMessage("Маршрут сохранён в вашем профиле.");
+    void performSaveTrip(trip);
   };
 
   const handleDayChangesSaved = async (updatedStops: StopItem[]) => {
@@ -167,334 +355,694 @@ export const App: React.FC = () => {
     const updatedTrip: TripDetail = { ...trip, days: nextDays, total_cost: nextCost };
     setTrip(updatedTrip);
     setEditingDayNum(null);
+    setError(null);
 
     if (trip.trip_id && user) {
-      await apiRequest(`/api/trips/${trip.trip_id}`, {
-        method: "PUT",
-        body: JSON.stringify(updatedTrip),
-      });
-      setMessage("Изменения дня сохранены в БД.");
+      setLoading("day-save");
+      try {
+        await apiRequest(`/api/trips/${trip.trip_id}`, {
+          method: "PUT",
+          body: JSON.stringify(updatedTrip),
+        });
+        setMessage("Изменения дня сохранены в БД.");
+      } catch (err) {
+        setError(describeError(err, "Не удалось сохранить изменения дня."));
+      } finally {
+        setLoading(null);
+      }
     } else {
-      setMessage("Изменения дня применены. Сохраните маршрут в профиль, чтобы записать в БД.");
+      setMessage(
+        "Изменения дня применены. Сохраните маршрут в профиль, чтобы записать в БД."
+      );
     }
   };
 
   const handleOpenSavedTrip = async (tripId: string) => {
-    const loaded = await apiRequest<TripDetail>(`/api/trips/${tripId}`);
-    setTrip(loaded);
-    setSelectedDayNum(1);
-    setEditingDayNum(null);
-    setView("route");
+    setError(null);
+    setMessage(null);
+    setLoading("open");
+    try {
+      const loaded = await apiRequest<TripDetail>(`/api/trips/${tripId}`);
+      setTrip(loaded);
+      setSelectedDayNum(loaded.days[0]?.day_number ?? 1);
+      setEditingDayNum(null);
+      setTab("list");
+      setView("route");
+    } catch (err) {
+      setError(describeError(err, "Не удалось открыть сохранённый маршрут."));
+    } finally {
+      setLoading(null);
+    }
   };
 
-  const activeDay = trip?.days.find((d) => d.day_number === selectedDayNum) || trip?.days[0] || null;
+  const handleDeleteCurrentTrip = async () => {
+    if (!trip) return;
+    if (!trip.trip_id || !user) {
+      setTrip(null);
+      setView("welcome");
+      return;
+    }
+    if (!window.confirm(`Удалить маршрут «${trip.title}»? Это действие нельзя отменить.`)) {
+      return;
+    }
+    setError(null);
+    setMessage(null);
+    setLoading("delete");
+    try {
+      await apiRequest(`/api/trips/${trip.trip_id}`, { method: "DELETE" });
+      setTrip(null);
+      setEditingDayNum(null);
+      setSelectedRegion(null);
+      setCityVariants([]);
+      setMessage("Маршрут удалён из профиля.");
+      setView("profile");
+    } catch (err) {
+      setError(describeError(err, "Не удалось удалить маршрут."));
+    } finally {
+      setLoading(null);
+    }
+  };
+
+  const handleRouteBack = () => {
+    if (selectedRegion && cityVariants.length > 0) {
+      setView("cities");
+    } else if (user) {
+      setView("profile");
+    } else {
+      setView("welcome");
+    }
+  };
+
+  const handleDayPillClick = (dayNumber: number) => {
+    setSelectedDayNum(dayNumber);
+    window.setTimeout(() => {
+      document
+        .getElementById(`day-card-${dayNumber}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 0);
+  };
+
+  const handleTabChange = (nextTab: "list" | "map") => {
+    setTab(nextTab);
+    window.setTimeout(() => {
+      document.querySelector(".route-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 0);
+  };
+
+  const handleAuthSuccess = (logged: UserProfile) => {
+    setUser(logged);
+    setError(null);
+    setMessage(null);
+    if (logged.default_departure_city) {
+      setDepartureCity(logged.default_departure_city);
+    }
+    if (trip) {
+      setView("route");
+      if (pendingSave) {
+        setPendingSave(false);
+        void performSaveTrip(trip);
+      }
+      if (pendingEditDay !== null) {
+        setEditingDayNum(pendingEditDay);
+        setPendingEditDay(null);
+      }
+    } else {
+      setPendingSave(false);
+      setPendingEditDay(null);
+      setView("profile");
+    }
+  };
+
+  const activeDay =
+    trip?.days.find((d) => d.day_number === selectedDayNum) || trip?.days[0] || null;
   const editingDay = trip?.days.find((d) => d.day_number === editingDayNum) || null;
+
+  const heroStyle = trip?.cover_photo_url
+    ? ({
+        "--hero-photo": `url("${encodeURI(trip.cover_photo_url).replace(/"/g, "%22")}")`,
+      } as React.CSSProperties)
+    : undefined;
 
   return (
     <div className="page-shell">
       <TopBar
         userFullName={user ? user.full_name : null}
-        onHome={() => setView("params")}
-        onAuthOrProfile={() => setView(user ? "profile" : "auth")}
-        onNotifications={() => setView("notifications")}
+        onHome={goHome}
+        onAuthOrProfile={() => {
+          setError(null);
+          setMessage(null);
+          setView(user ? "profile" : "auth");
+        }}
+        onNotifications={() => {
+          setError(null);
+          setMessage(null);
+          setView("notifications");
+        }}
       />
 
+      {error && <div className="error-box">{error}</div>}
       {message && <div className="preview-box">{message}</div>}
 
+      {view === "welcome" && (
+        <section className="welcome-screen">
+          <div className="welcome-card">
+            <div className="welcome-copy">
+              <div className="welcome-eyebrow">Умный планировщик путешествий</div>
+              <h1 className="welcome-title">
+                Маршрут по России — <span>за несколько минут</span>
+              </h1>
+              <p className="welcome-text">
+                Выберите бюджет, даты и интересы — «Ёжтур» подберёт регион, готовый маршрут по
+                городам, рассчитает переезды, отели и покажет всё на карте.
+              </p>
+              <button
+                type="button"
+                className="btn-green btn-hero"
+                onClick={() => {
+                  setError(null);
+                  setMessage(null);
+                  setView("params");
+                }}
+              >
+                Сформировать маршрут <span aria-hidden="true">→</span>
+              </button>
+              <div className="welcome-points">
+                <span>✓ Готовые маршруты из базы</span>
+                <span>✓ Выезд, переезды и отели</span>
+                <span>✓ Карта и план по дням</span>
+              </div>
+            </div>
+
+            <div className="welcome-preview" aria-hidden="true">
+              <div className="preview-glow" />
+              <div className="preview-badge">Горный Алтай · 3 дня</div>
+              <div className="preview-route-line">
+                <span className="preview-dot">1</span>
+                <span className="preview-line" />
+                <span className="preview-dot">2</span>
+                <span className="preview-line" />
+                <span className="preview-dot">3</span>
+              </div>
+              <div className="preview-cards">
+                <div className="preview-stop">
+                  <span>🏞</span>
+                  <div>
+                    <b>Камышлинский водопад</b>
+                    <small>4 ч · 500 ₽</small>
+                  </div>
+                </div>
+                <div className="preview-stop">
+                  <span>🚗</span>
+                  <div>
+                    <b>Переезд Майма → Чемал</b>
+                    <small>1 ч · 550 ₽</small>
+                  </div>
+                </div>
+                <div className="preview-stop">
+                  <span>🏨</span>
+                  <div>
+                    <b>Отель «Катунь»</b>
+                    <small>ночь · 3 800 ₽</small>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="welcome-features">
+            <div className="welcome-feature">
+              <span className="welcome-feature-icon">🗺</span>
+              <h3>Готовые маршруты</h3>
+              <p>Подборка регионов и проверенных вариантов по городам из базы данных.</p>
+            </div>
+            <div className="welcome-feature">
+              <span className="welcome-feature-icon">🚗</span>
+              <h3>Дорога и ночлег</h3>
+              <p>Выезд из города, переезды между локациями, время, стоимость и отели.</p>
+            </div>
+            <div className="welcome-feature">
+              <span className="welcome-feature-icon">📍</span>
+              <h3>Карта и профиль</h3>
+              <p>Смотрите точки по дням на карте и сохраняйте маршруты в личном кабинете.</p>
+            </div>
+          </div>
+        </section>
+      )}
+
       {view === "params" && (
-        <form onSubmit={handleFindRegions} className="panel">
-          <h2 style={{ marginTop: 0 }}>Параметры поездки</h2>
-
-          <div style={{ marginBottom: 12 }}>
-            <label style={{ display: "block", fontWeight: 600, marginBottom: 6 }}>
-              Город отправления
-            </label>
-            <input
-              className="field-input"
-              value={departureCity}
-              onChange={(e) => setDepartureCity(e.target.value)}
-              required
-            />
+        <form onSubmit={handleFindRegions} className="panel params-panel">
+          <div className="params-head">
+            <button
+              type="button"
+              className="icon-back"
+              onClick={() => {
+                setError(null);
+                setMessage(null);
+                setView("welcome");
+              }}
+              aria-label="На главную"
+            >
+              ←
+            </button>
+            <div className="params-heading">
+              <h2 className="form-title">Параметры поездки</h2>
+              <div className="form-subtitle" style={{ marginBottom: 0 }}>
+                Настройте путешествие под себя
+              </div>
+            </div>
+            <span style={{ width: 40 }} />
           </div>
 
-          <div className="grid-2" style={{ marginBottom: 12 }}>
-            <div>
-              <label style={{ display: "block", fontWeight: 600, marginBottom: 6 }}>Дата начала</label>
+          <div className="params-grid">
+            <div className="form-section">
+              <div className="header-bar" style={{ marginBottom: 8 }}>
+                <label className="form-label" style={{ marginBottom: 0 }}>
+                  Бюджет
+                </label>
+                <span className="budget-value">{budget.toLocaleString("ru-RU")} ₽</span>
+              </div>
               <input
-                type="date"
+                type="range"
+                className="budget-slider"
+                min={15000}
+                max={300000}
+                step={5000}
+                value={budget}
+                onChange={(e) => setBudget(Number(e.target.value))}
+              />
+              <input
+                type="number"
                 className="field-input"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
+                style={{ marginTop: 10 }}
+                value={budget}
+                min={0}
+                onChange={(e) => setBudget(Number(e.target.value) || 0)}
+                placeholder="Или введите сумму"
+              />
+            </div>
+
+            <div className="form-section">
+              <label className="form-label">Период поездки</label>
+              <div className="grid-2">
+                <div>
+                  <div className="form-hint">с</div>
+                  <input
+                    type="date"
+                    className="field-input"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <div className="form-hint">по</div>
+                  <input
+                    type="date"
+                    className="field-input"
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    required
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="form-section">
+              <label className="form-label">Транспорт</label>
+              <div className="chip-row">
+                {["Автомобиль", "Самолёт", "Поезд", "Автобус", "Не важно"].map((tr) => (
+                  <button
+                    key={tr}
+                    type="button"
+                    className={`bubble-btn ${transportType === tr ? "active" : ""}`}
+                    onClick={() => setTransportType(tr)}
+                  >
+                    {tr}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="form-section">
+              <label className="form-label">Город отправления</label>
+              <input
+                className="field-input"
+                value={departureCity}
+                onChange={(e) => setDepartureCity(e.target.value)}
+                placeholder="Введите город отправления"
                 required
               />
             </div>
-            <div>
-              <label style={{ display: "block", fontWeight: 600, marginBottom: 6 }}>
-                Дата окончания
-              </label>
-              <input
-                type="date"
+
+            <div className="form-section params-span-2">
+              <label className="form-label">Предпочтения</label>
+              <InterestBubbles value={preferences} onChange={setPreferences} />
+            </div>
+
+            <div className="form-section params-span-2">
+              <label className="form-label">Дополнительные пожелания</label>
+              <textarea
                 className="field-input"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                required
+                rows={3}
+                value={freeTextWishes}
+                onChange={(e) => setFreeTextWishes(e.target.value)}
+                placeholder="Напишите пожелания к поездке..."
               />
             </div>
           </div>
 
-          <div style={{ marginBottom: 14 }}>
-            <div className="header-bar" style={{ marginBottom: 6 }}>
-              <label style={{ fontWeight: 600 }}>Бюджет (₽)</label>
-              <strong>{budget.toLocaleString("ru-RU")} ₽</strong>
-            </div>
-            <input
-              type="range"
-              min={15000}
-              max={300000}
-              step={5000}
-              value={budget}
-              onChange={(e) => setBudget(Number(e.target.value))}
-              style={{ width: "100%", accentColor: "var(--brand-green)" }}
-            />
-            <input
-              type="number"
-              className="field-input"
-              style={{ marginTop: 6 }}
-              value={budget}
-              onChange={(e) => setBudget(Number(e.target.value) || 0)}
-            />
-          </div>
-
-          <div style={{ marginBottom: 14 }}>
-            <label style={{ display: "block", fontWeight: 600, marginBottom: 6 }}>
-              Транспорт
-            </label>
-            <div className="chip-row">
-              {["Автомобиль", "Самолёт", "Поезд", "Автобус", "Не важно"].map((tr) => (
-                <button
-                  key={tr}
-                  type="button"
-                  className={`bubble-btn ${transportType === tr ? "active" : ""}`}
-                  onClick={() => setTransportType(tr)}
-                >
-                  {tr}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div style={{ marginBottom: 14 }}>
-            <label style={{ display: "block", fontWeight: 600, marginBottom: 6 }}>
-              Предпочтения
-            </label>
-            <InterestBubbles value={preferences} onChange={setPreferences} />
-          </div>
-
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: "block", fontWeight: 600, marginBottom: 6 }}>
-              Дополнительные пожелания
-            </label>
-            <textarea
-              className="field-input"
-              rows={3}
-              value={freeTextWishes}
-              onChange={(e) => setFreeTextWishes(e.target.value)}
-              placeholder="Напишите пожелания к поездке..."
-            />
-          </div>
-
-          <button type="submit" className="btn-green" style={{ width: "100%" }}>
-            Подобрать регионы
+          <button
+            type="submit"
+            className="btn-green btn-wide"
+            disabled={loading === "regions"}
+          >
+            {loading === "regions" ? "Подбираем регионы..." : "Подобрать регионы"}
           </button>
         </form>
       )}
 
       {view === "regions" && (
         <div className="panel">
-          <div className="header-bar" style={{ marginBottom: 12 }}>
-            <h2 style={{ margin: 0 }}>Регионы из БД</h2>
-            <button type="button" className="btn-light" onClick={() => setView("params")}>
-              Назад к параметрам
+          <div className="route-topbar">
+            <button
+              type="button"
+              className="icon-back"
+              onClick={() => setView("params")}
+              aria-label="Назад к параметрам"
+            >
+              ←
             </button>
+            <h2 className="route-topbar-title">Регионы для поездки</h2>
+            <span style={{ width: 40 }} />
+          </div>
+          <div className="section-subtitle" style={{ textAlign: "center" }}>
+            Подобраны по вашим параметрам из базы данных
           </div>
 
-          <div style={{ display: "grid", gap: 10 }}>
-            {regions.map((reg) => (
-              <div key={reg.id} className="item-card">
-                <div>
-                  <strong>{reg.name}</strong>
-                  <div style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 4 }}>
-                    {reg.summary}
+          {regions.length === 0 ? (
+            <div className="empty-state">Регионы не найдены.</div>
+          ) : (
+            <div className="cards-grid">
+              {regions.map((reg) => (
+                <div key={reg.id} className="item-card">
+                  <div>
+                    <div className="region-name">{reg.name}</div>
+                    <p className="region-summary">{reg.summary}</p>
+                    {reg.tags && reg.tags.length > 0 && (
+                      <div className="tag-row">
+                        {reg.tags.map((tag) => (
+                          <span key={tag} className="tag-pill">
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <div className="region-budget">
+                      Ориентировочный бюджет от {reg.min_budget.toLocaleString("ru-RU")} ₽
+                    </div>
                   </div>
-                  <div style={{ fontSize: 12, marginTop: 4, color: "var(--brand-green-dark)" }}>
-                    Ориентировочный бюджет от {reg.min_budget.toLocaleString("ru-RU")} ₽
-                  </div>
+                  <button
+                    type="button"
+                    className="btn-green"
+                    onClick={() => handleChooseRegion(reg)}
+                    disabled={loading === "variants"}
+                  >
+                    {loading === "variants" && selectedRegion?.id === reg.id
+                      ? "Загрузка..."
+                      : "Выбрать регион"}
+                  </button>
                 </div>
-                <button type="button" className="btn-green" onClick={() => handleChooseRegion(reg)}>
-                  Выбрать регион
-                </button>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
       {view === "cities" && selectedRegion && (
         <div className="panel">
-          <div className="header-bar" style={{ marginBottom: 12 }}>
-            <h2 style={{ margin: 0 }}>Варианты по городам · {selectedRegion.name}</h2>
-            <button type="button" className="btn-light" onClick={() => setView("regions")}>
-              К регионам
+          <div className="route-topbar">
+            <button
+              type="button"
+              className="icon-back"
+              onClick={() => setView("regions")}
+              aria-label="К регионам"
+            >
+              ←
             </button>
+            <h2 className="route-topbar-title">{selectedRegion.name}</h2>
+            <span style={{ width: 40 }} />
+          </div>
+          <div className="section-subtitle" style={{ textAlign: "center" }}>
+            Выберите готовый вариант маршрута по городам
           </div>
 
-          <div style={{ display: "grid", gap: 10 }}>
-            {cityVariants.map((v) => (
-              <div key={v.id} className="item-card">
-                <div>
-                  <strong>{v.title}</strong>
-                  <div style={{ fontSize: 14, fontWeight: 600, marginTop: 4 }}>
-                    Города: {v.cities_sequence.join(" → ")}
+          {cityVariants.length === 0 ? (
+            <div className="empty-state">Для этого региона пока нет вариантов маршрута.</div>
+          ) : (
+            <div className="cards-grid">
+              {cityVariants.map((v) => (
+                <div key={v.id || v.title} className="item-card">
+                  <div>
+                    <div className="region-name">{v.title}</div>
+                    <div className="cities-chain">
+                      {v.cities_sequence.map((city, idx) => (
+                        <React.Fragment key={`${city}-${idx}`}>
+                          {idx > 0 && <span className="chain-arrow">→</span>}
+                          <span className="city-chip">{city}</span>
+                        </React.Fragment>
+                      ))}
+                    </div>
+                    <p className="region-summary" style={{ marginBottom: 4 }}>
+                      {v.description}
+                    </p>
+                    <div className="region-budget">
+                      {v.days_count} дн. · ~{v.estimated_cost.toLocaleString("ru-RU")} ₽
+                    </div>
                   </div>
-                  <div style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 2 }}>
-                    {v.description} · {v.days_count} дн. · ~{v.estimated_cost.toLocaleString("ru-RU")} ₽
-                  </div>
+                  <button
+                    type="button"
+                    className="btn-green"
+                    onClick={() => handleChooseCityVariant(v)}
+                    disabled={loading === "build"}
+                  >
+                    {loading === "build" ? "Строим маршрут..." : "Открыть маршрут"}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className="btn-green"
-                  onClick={() => handleChooseCityVariant(v)}
-                >
-                  Открыть маршрут
-                </button>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
       {view === "route" && trip && (
-        <>
-          {editingDay ? (
-            <DayEditorPanel
-              day={editingDay}
-              onApplyToTrip={handleDayChangesSaved}
-              onCancel={() => setEditingDayNum(null)}
-            />
-          ) : (
-            <div className="panel">
-              <div className="header-bar" style={{ marginBottom: 12 }}>
-                <button type="button" className="btn-light" onClick={() => setView("cities")}>
-                  ← К вариантам городов
-                </button>
-                <button type="button" className="btn-green" onClick={handleSaveTripToProfile}>
-                  ✓ Сохранить маршрут
-                </button>
-              </div>
+        <div className="panel route-panel">
+          <div className="route-topbar">
+            <button
+              type="button"
+              className="icon-back"
+              onClick={handleRouteBack}
+              aria-label="Назад"
+            >
+              ←
+            </button>
+            <h2 className="route-topbar-title">Ваш маршрут</h2>
+            <button
+              type="button"
+              className={`route-save-icon ${trip.is_saved ? "saved" : ""}`}
+              title={trip.is_saved ? "Маршрут сохранён" : "Сохранить маршрут"}
+              aria-label={trip.is_saved ? "Маршрут сохранён" : "Сохранить маршрут"}
+              onClick={handleSaveTripToProfile}
+              disabled={loading === "save" || trip.is_saved}
+            >
+              ✓
+            </button>
+          </div>
 
-              <div
-                style={{
-                  background: "#16243e",
-                  color: "#fff",
-                  borderRadius: 14,
-                  padding: 14,
-                  marginBottom: 12,
-                }}
-              >
-                <h2 style={{ margin: "0 0 6px" }}>{trip.title}</h2>
-                <div style={{ fontSize: 13 }}>
-                  {trip.departure_city} → {trip.region_name} · {trip.start_date} — {trip.end_date} ·
-                  Итого: {trip.total_cost.toLocaleString("ru-RU")} ₽
-                </div>
+          <div
+            className={`route-hero ${trip.cover_photo_url ? "has-photo" : ""}`}
+            style={heroStyle}
+          >
+            <div className="route-hero-body">
+              <div className="route-hero-kicker">Маршрут по региону</div>
+              <div className="route-hero-region">{trip.region_name}</div>
+              <div className="route-hero-dates">
+                {formatRange(trip.start_date, trip.end_date)}
               </div>
-
-              <div className="grid-2" style={{ marginBottom: 12 }}>
-                <button
-                  type="button"
-                  className={tab === "list" ? "btn-green" : "btn-light"}
-                  onClick={() => setTab("list")}
-                >
-                  Список
-                </button>
-                <button
-                  type="button"
-                  className={tab === "map" ? "btn-green" : "btn-light"}
-                  onClick={() => setTab("map")}
-                >
-                  Карта
-                </button>
+              <div className="route-hero-title">{trip.title}</div>
+              <div className="route-hero-meta">
+                <span>📍 {trip.departure_city}</span>
+                <span>₽ {trip.total_cost.toLocaleString("ru-RU")} руб.</span>
+                <span>🗓 {trip.days_count} дн.</span>
               </div>
+            </div>
+          </div>
 
-              <div className="chip-row" style={{ marginBottom: 12 }}>
+          <div className="route-tabs">
+            <button
+              type="button"
+              className={tab === "list" ? "active" : ""}
+              onClick={() => handleTabChange("list")}
+            >
+              Список
+            </button>
+            <button
+              type="button"
+              className={tab === "map" ? "active" : ""}
+              onClick={() => handleTabChange("map")}
+            >
+              Карта
+            </button>
+          </div>
+
+          {tab === "list" ? (
+            <>
+              <div className="day-pills">
                 {trip.days.map((d) => (
                   <button
                     key={d.day_number}
                     type="button"
-                    className={`bubble-btn ${d.day_number === activeDay?.day_number ? "active" : ""}`}
-                    onClick={() => setSelectedDayNum(d.day_number)}
+                    title={formatDayLabel(d.day_date)}
+                    className={`day-pill ${
+                      d.day_number === selectedDayNum ? "active" : ""
+                    }`}
+                    onClick={() => handleDayPillClick(d.day_number)}
                   >
-                    День {d.day_number}
+                    {d.day_number}
                   </button>
                 ))}
               </div>
 
-              {activeDay && (
-                <div>
-                  <div className="header-bar" style={{ marginBottom: 10 }}>
-                    <strong>
-                      День {activeDay.day_number} · {activeDay.day_date} ({activeDay.day_title})
-                    </strong>
-                    <button
-                      type="button"
-                      className="btn-light"
-                      onClick={() => {
-                        if (!user) {
-                          setView("auth");
-                          return;
-                        }
-                        setEditingDayNum(activeDay.day_number);
-                      }}
-                    >
-                      ✎ Редактировать день
-                    </button>
-                  </div>
-
-                  {tab === "map" ? (
-                    <MapTabView day={activeDay} />
-                  ) : (
-                    <div style={{ display: "grid", gap: 8 }}>
-                      {activeDay.stops.map((s) => (
-                        <div
-                          key={s.stop_id}
-                          className={`item-card ${s.is_replaced ? "stop-replaced" : ""}`}
-                        >
-                          <div>
-                            <div>
-                              <strong>{s.start_time}</strong> · {s.title}
-                            </div>
-                            <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
-                              {s.address_text} · Время: {s.visit_duration_minutes} мин · Стоимость:{" "}
-                              {s.visit_cost.toLocaleString("ru-RU")} ₽
+              <div className="days-stack">
+                {trip.days.map((d) => (
+                  <div key={d.day_number} id={`day-card-${d.day_number}`} className="day-anchor">
+                    {editingDay && editingDay.day_number === d.day_number ? (
+                      <DayEditorPanel
+                        day={editingDay}
+                        onApplyToTrip={handleDayChangesSaved}
+                        onCancel={() => setEditingDayNum(null)}
+                      />
+                    ) : (
+                      <div
+                        className={`day-card ${
+                          selectedDayNum === d.day_number ? "day-card-selected" : ""
+                        }`}
+                      >
+                        <div className="day-card-head">
+                          <span className="day-circle">{d.day_number}</span>
+                          <div className="day-head-info">
+                            <div className="day-head-date">{formatDayLabel(d.day_date)}</div>
+                            <div className="day-head-title">
+                              {d.day_title} · {d.stops.length} активн.
                             </div>
                           </div>
+                          <button
+                            type="button"
+                            className="edit-day-btn"
+                            title="Редактировать день"
+                            onClick={() => {
+                              if (!user) {
+                                setPendingEditDay(d.day_number);
+                                setError(null);
+                                setView("auth");
+                                return;
+                              }
+                              setEditingDayNum(d.day_number);
+                            }}
+                          >
+                            ✎
+                          </button>
                         </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+
+                        {d.stops.length === 0 ? (
+                          <div className="empty-state">В этот день нет активностей.</div>
+                        ) : (
+                          d.stops.map((s) => (
+                            <div
+                              key={s.stop_id}
+                              className={`stop-row ${s.is_replaced ? "stop-replaced" : ""}`}
+                            >
+                              <div className="stop-time">
+                                {s.start_time}
+                                {s.end_time && (
+                                  <span className="stop-time-end">{s.end_time}</span>
+                                )}
+                              </div>
+                              <StopVisual stop={s} />
+                              <div className="stop-body">
+                                <div className="stop-title">{s.title}</div>
+                                <div className="stop-addr">{s.address_text}</div>
+                                <div className="stop-meta">
+                                  {[
+                                    s.city_name,
+                                    formatDuration(s.visit_duration_minutes),
+                                    s.visit_cost > 0
+                                      ? `${s.visit_cost.toLocaleString("ru-RU")} ₽`
+                                      : "бесплатно",
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </div>
+                                {s.description && (
+                                  <div className="stop-desc">{s.description}</div>
+                                )}
+                                {s.location_id && (
+                                  <button
+                                    type="button"
+                                    className="stop-more-btn"
+                                    onClick={() => setLocationId(s.location_id)}
+                                  >
+                                    Подробнее о локации →
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <MapTabView days={trip.days} activeDayNumber={activeDay?.day_number} />
           )}
-        </>
+
+          <div className="route-actions">
+            {trip.is_saved && trip.trip_id && user && (
+              <button
+                type="button"
+                className="btn-danger-soft"
+                onClick={handleDeleteCurrentTrip}
+                disabled={loading === "delete"}
+              >
+                {loading === "delete" ? "Удаляем..." : "Удалить маршрут"}
+              </button>
+            )}
+            <button
+              type="button"
+              className={trip.is_saved ? "btn-saved" : "btn-green"}
+              onClick={handleSaveTripToProfile}
+              disabled={loading === "save" || trip.is_saved}
+            >
+              {loading === "save"
+                ? "Сохраняем..."
+                : trip.is_saved
+                ? "✓ Маршрут сохранён"
+                : "Сохранить маршрут"}
+            </button>
+          </div>
+        </div>
       )}
 
       {view === "auth" && (
         <AuthModal
-          onSuccess={(logged) => {
-            setUser(logged);
-            setView(trip ? "route" : "profile");
+          onSuccess={handleAuthSuccess}
+          onCancel={() => {
+            setPendingSave(false);
+            setPendingEditDay(null);
+            setView(trip ? "route" : "welcome");
           }}
-          onCancel={() => setView(trip ? "route" : "params")}
         />
       )}
 
@@ -504,16 +1052,37 @@ export const App: React.FC = () => {
           onLogout={() => {
             setAuthToken(null);
             setUser(null);
-            setView("params");
+            setTrip(null);
+            setEditingDayNum(null);
+            setError(null);
+            setMessage(null);
+            setView("welcome");
           }}
           onOpenTrip={handleOpenSavedTrip}
-          onBackToPlanner={() => setView("params")}
+          onBackToPlanner={() => {
+            setError(null);
+            setMessage(null);
+            setView("params");
+          }}
         />
       )}
 
       {view === "notifications" && (
-        <NotificationsEmptyView onBack={() => setView(user ? "profile" : "params")} />
+        <NotificationsEmptyView onBack={() => setView(user ? "profile" : "welcome")} />
       )}
+
+      {locationId && (
+        <LocationDetailModal locationId={locationId} onClose={() => setLocationId(null)} />
+      )}
+
+      <footer className="app-footer">
+        <div className="footer-brand">ёжтур</div>
+        <p>
+          Ёжтур — умный планировщик путешествий по России. За минуту создаём детальный маршрут
+          под ваш бюджет, даты и интересы.
+        </p>
+        <div className="footer-copy">© 2026 «Ёжтур»</div>
+      </footer>
     </div>
   );
 };
