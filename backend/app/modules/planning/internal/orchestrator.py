@@ -194,7 +194,9 @@ class TravelRouteOrchestrator:
         # 4. Отсекаем направления, где после покупки билетов не хватает на проживание и питание
         approved: list[dict[str, Any]] = []
         for dest, road_cost in zip(candidates, ticket_prices):
-            if isinstance(road_cost, Exception) or road_cost is None:
+            # gather(..., return_exceptions=True) может вернуть BaseException
+            # (например, CancelledError), поэтому оставляем только числовой результат.
+            if not isinstance(road_cost, (int, float)):
                 continue
 
             daily_left = (query.budget - road_cost) / days
@@ -234,7 +236,7 @@ class TravelRouteOrchestrator:
                 road_cost=item["road_cost"],
                 daily_budget_left=item["daily_budget_left"],
                 match_score=round(float(item.get("match_score", 0.0)), 2),
-                pitch=pitches_by_id.get(item["id"], item["description"]),
+                pitch=pitches_by_id.get(item["id"]) or str(item.get("description") or ""),
             )
             for item in approved
         ]

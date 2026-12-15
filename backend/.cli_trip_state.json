@@ -1,0 +1,46 @@
+{
+  "query": {
+    "origin_code": "LED",
+    "transport": "plane",
+    "budget": 75000,
+    "date_start": "2027-01-14",
+    "date_end": "2027-01-18",
+    "selected_tags": [
+      "nature",
+      "relax"
+    ],
+    "free_text": "Хочу горы и термальные источники",
+    "exclude_destination_ids": []
+  },
+  "candidates": [
+    {
+      "destination_id": 3,
+      "name": "Кавказские Минеральные Воды",
+      "included_subjects": [
+        "Ставропольский край",
+        "Карачаево-Черкесская Республика"
+      ],
+      "hub_city": "Минеральные Воды",
+      "hub_code": "MRV",
+      "road_cost": 29100,
+      "daily_budget_left": 11475,
+      "match_score": 2.26,
+      "pitch": "Курортные парки Кисловодска и Пятигорска в сочетании с высокогорными ущельями Домбая."
+    },
+    {
+      "destination_id": 1,
+      "name": "Алтай",
+      "included_subjects": [
+        "Республика Алтай",
+        "Алтайский край"
+      ],
+      "hub_city": "Горно-Алтайск",
+      "hub_code": "RGK",
+      "road_cost": 48000,
+      "daily_budget_left": 6750,
+      "match_score": 2.18,
+      "pitch": "Объединённый маршрут по Республике Алтай и Алтайскому краю: горная Катунь, перевалы и термальные курорты Белокурихи."
+    }
+  ],
+  "route": null
+}
