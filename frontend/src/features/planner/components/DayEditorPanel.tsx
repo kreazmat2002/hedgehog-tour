@@ -13,6 +13,7 @@ export interface StopItem {
   title: string;
   address_text: string;
   description?: string;
+  category_label?: string;
   notes?: string;
   stop_kind?: string;
   photo_url?: string | null;

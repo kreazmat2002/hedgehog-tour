@@ -93,15 +93,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
             <div className="profile-count">Сохранённых поездок: {trips.length}</div>
           </div>
-          <button type="button" className="icon-back" onClick={onLogout} title="Выйти">
-            ⏻
+          <button
+            type="button"
+            className="icon-back logout-icon-btn"
+            onClick={onLogout}
+            title="Выйти"
+            aria-label="Выйти из аккаунта"
+          >
+            <img src="/icons/logout.png" alt="" className="logout-icon" draggable={false} />
           </button>
         </div>
         <div className="chip-row profile-actions">
           <button type="button" className="btn-light" onClick={onBackToPlanner}>
             К планировщику
           </button>
-          <button type="button" className="btn-light" onClick={onLogout}>
+          <button type="button" className="btn-light btn-logout" onClick={onLogout}>
+            <img src="/icons/logout.png" alt="" className="logout-icon" draggable={false} />
             Выйти
           </button>
         </div>

@@ -99,6 +99,15 @@ function formatDuration(minutes: number): string {
   return `${mins} мин`;
 }
 
+function detectTransport(title: string): string {
+  const t = (title || "").toLowerCase();
+  if (t.includes("самолёт") || t.includes("самолет")) return "Самолёт";
+  if (t.includes("поезд")) return "Поезд";
+  if (t.includes("автобус")) return "Автобус";
+  if (t.includes("автомобил")) return "Автомобиль";
+  return "";
+}
+
 function getStopKind(stop: StopItem): StopKind {
   const raw = (stop.stop_kind || "").toLowerCase();
   if (
@@ -136,6 +145,52 @@ function stopIcon(stop: StopItem): string {
   if (t.includes("парк") || t.includes("набереж") || t.includes("каньон")) return "🌲";
   if (t.includes("смотров") || t.includes("гора") || t.includes("палец")) return "⛰";
   return "📍";
+}
+
+function getStopTags(stop: StopItem): string[] {
+  const kind = getStopKind(stop);
+  const t = (stop.title || "").toLowerCase();
+  const transport = detectTransport(stop.title);
+  const tags: string[] = [];
+
+  if (kind === "departure") {
+    tags.push("Выезд");
+    if (transport) tags.push(transport);
+    return tags;
+  }
+  if (kind === "return") {
+    tags.push("Возвращение");
+    if (transport) tags.push(transport);
+    return tags;
+  }
+  if (kind === "transfer") {
+    tags.push("Переезд");
+    if (transport) tags.push(transport);
+    return tags;
+  }
+  if (kind === "hotel") {
+    if (t.includes("отель") || t.includes("гостиниц")) tags.push("Отель");
+    else tags.push("Размещение");
+    tags.push("Ночлег");
+    return tags;
+  }
+
+  if (stop.category_label) tags.push(stop.category_label);
+  if (t.includes("смотров")) tags.push("Смотровая площадка");
+  else if (t.includes("водопад")) tags.push("Водопад");
+  else if (t.includes("озер")) tags.push("Озеро");
+  else if (t.includes("крепост")) tags.push("Крепость");
+  else if (t.includes("парк")) tags.push("Парк");
+  else if (t.includes("набереж")) tags.push("Набережная");
+
+  const joined = `${stop.category_label || ""} ${stop.title}`.toLowerCase();
+  if (joined.includes("гор") || joined.includes("озёр") || joined.includes("озер") || joined.includes("водопад") || joined.includes("парк") || joined.includes("лес")) {
+    if (!tags.includes("Природа")) tags.push("Природа");
+  }
+  if (joined.includes("истор") || joined.includes("крепост") || joined.includes("музе")) {
+    if (!tags.includes("История")) tags.push("История");
+  }
+  return tags;
 }
 
 const StopVisual: React.FC<{ stop: StopItem }> = ({ stop }) => {
@@ -199,6 +254,8 @@ export const App: React.FC = () => {
   const [pendingSave, setPendingSave] = useState(false);
   const [pendingEditDay, setPendingEditDay] = useState<number | null>(null);
   const saveInFlightRef = useRef(false);
+  const routeStickyRef = useRef<HTMLDivElement | null>(null);
+  const [showScrollTop, setShowScrollTop] = useState(false);
 
   useEffect(() => {
     if (getAuthToken()) {
@@ -206,6 +263,16 @@ export const App: React.FC = () => {
         .then((res) => setUser(res.user))
         .catch(() => setAuthToken(null));
     }
+  }, []);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const next = window.scrollY > 260;
+      setShowScrollTop((prev) => (prev === next ? prev : next));
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
   const describeError = (err: unknown, fallback: string) =>
@@ -436,9 +503,11 @@ export const App: React.FC = () => {
   const handleDayPillClick = (dayNumber: number) => {
     setSelectedDayNum(dayNumber);
     window.setTimeout(() => {
-      document
-        .getElementById(`day-card-${dayNumber}`)
-        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      const el = document.getElementById(`day-card-${dayNumber}`);
+      if (!el) return;
+      const stickyHeight = routeStickyRef.current?.getBoundingClientRect().height ?? 0;
+      const top = el.getBoundingClientRect().top + window.scrollY - stickyHeight - 14;
+      window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
     }, 0);
   };
 
@@ -484,7 +553,7 @@ export const App: React.FC = () => {
     : undefined;
 
   return (
-    <div className="page-shell">
+    <div className={`page-shell ${view === "route" ? "page-shell--route" : ""}`}>
       <TopBar
         userFullName={user ? user.full_name : null}
         onHome={goHome}
@@ -507,6 +576,12 @@ export const App: React.FC = () => {
         <section className="welcome-screen">
           <div className="welcome-card">
             <div className="welcome-copy">
+              <img
+                src="/logo-full.png"
+                alt="Ёжтур — умный планировщик путешествий"
+                className="welcome-logo"
+                draggable={false}
+              />
               <div className="welcome-eyebrow">Умный планировщик путешествий</div>
               <h1 className="welcome-title">
                 Маршрут по России — <span>за несколько минут</span>
@@ -569,23 +644,6 @@ export const App: React.FC = () => {
             </div>
           </div>
 
-          <div className="welcome-features">
-            <div className="welcome-feature">
-              <span className="welcome-feature-icon">🗺</span>
-              <h3>Готовые маршруты</h3>
-              <p>Подборка регионов и проверенных вариантов по городам из базы данных.</p>
-            </div>
-            <div className="welcome-feature">
-              <span className="welcome-feature-icon">🚗</span>
-              <h3>Дорога и ночлег</h3>
-              <p>Выезд из города, переезды между локациями, время, стоимость и отели.</p>
-            </div>
-            <div className="welcome-feature">
-              <span className="welcome-feature-icon">📍</span>
-              <h3>Карта и профиль</h3>
-              <p>Смотрите точки по дням на карте и сохраняйте маршруты в личном кабинете.</p>
-            </div>
-          </div>
         </section>
       )}
 
@@ -836,62 +894,68 @@ export const App: React.FC = () => {
 
       {view === "route" && trip && (
         <div className="panel route-panel">
-          <div className="route-topbar">
-            <button
-              type="button"
-              className="icon-back"
-              onClick={handleRouteBack}
-              aria-label="Назад"
-            >
-              ←
-            </button>
-            <h2 className="route-topbar-title">Ваш маршрут</h2>
-            <button
-              type="button"
-              className={`route-save-icon ${trip.is_saved ? "saved" : ""}`}
-              title={trip.is_saved ? "Маршрут сохранён" : "Сохранить маршрут"}
-              aria-label={trip.is_saved ? "Маршрут сохранён" : "Сохранить маршрут"}
-              onClick={handleSaveTripToProfile}
-              disabled={loading === "save" || trip.is_saved}
-            >
-              ✓
-            </button>
-          </div>
+          <div className="route-sticky" ref={routeStickyRef}>
+            <div className="route-topbar">
+              <button
+                type="button"
+                className="icon-back"
+                onClick={handleRouteBack}
+                aria-label="Назад"
+              >
+                ←
+              </button>
+              <h2 className="route-topbar-title">Ваш маршрут</h2>
+              <button
+                type="button"
+                className={`route-save-icon ${trip.is_saved ? "saved" : ""}`}
+                title={trip.is_saved ? "Маршрут сохранён" : "Сохранить маршрут"}
+                aria-label={trip.is_saved ? "Маршрут сохранён" : "Сохранить маршрут"}
+                onClick={handleSaveTripToProfile}
+                disabled={loading === "save" || trip.is_saved}
+              >
+                ✓
+              </button>
+            </div>
 
-          <div
-            className={`route-hero ${trip.cover_photo_url ? "has-photo" : ""}`}
-            style={heroStyle}
-          >
-            <div className="route-hero-body">
-              <div className="route-hero-kicker">Маршрут по региону</div>
-              <div className="route-hero-region">{trip.region_name}</div>
-              <div className="route-hero-dates">
-                {formatRange(trip.start_date, trip.end_date)}
-              </div>
-              <div className="route-hero-title">{trip.title}</div>
-              <div className="route-hero-meta">
-                <span>📍 {trip.departure_city}</span>
-                <span>₽ {trip.total_cost.toLocaleString("ru-RU")} руб.</span>
-                <span>🗓 {trip.days_count} дн.</span>
+            <div
+              className={`route-hero ${trip.cover_photo_url ? "has-photo" : ""}`}
+              style={heroStyle}
+            >
+              <div className="route-hero-body">
+                <div className="route-hero-main">
+                  <div className="route-hero-kicker">Маршрут по региону</div>
+                  <div className="route-hero-region">{trip.region_name}</div>
+                  <div className="route-hero-title">{trip.title}</div>
+                </div>
+                <div className="route-hero-side">
+                  <div className="route-hero-dates">
+                    {formatRange(trip.start_date, trip.end_date)}
+                  </div>
+                  <div className="route-hero-meta">
+                    <span>📍 {trip.departure_city}</span>
+                    <span>₽ {trip.total_cost.toLocaleString("ru-RU")} руб.</span>
+                    <span>🗓 {trip.days_count} дн.</span>
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
 
-          <div className="route-tabs">
-            <button
-              type="button"
-              className={tab === "list" ? "active" : ""}
-              onClick={() => handleTabChange("list")}
-            >
-              Список
-            </button>
-            <button
-              type="button"
-              className={tab === "map" ? "active" : ""}
-              onClick={() => handleTabChange("map")}
-            >
-              Карта
-            </button>
+            <div className="route-tabs">
+              <button
+                type="button"
+                className={tab === "list" ? "active" : ""}
+                onClick={() => handleTabChange("list")}
+              >
+                Список
+              </button>
+              <button
+                type="button"
+                className={tab === "map" ? "active" : ""}
+                onClick={() => handleTabChange("map")}
+              >
+                Карта
+              </button>
+            </div>
           </div>
 
           {tab === "list" ? (
@@ -982,9 +1046,19 @@ export const App: React.FC = () => {
                                     .filter(Boolean)
                                     .join(" · ")}
                                 </div>
-                                {s.description && (
-                                  <div className="stop-desc">{s.description}</div>
-                                )}
+                                {(() => {
+                                  const tags = getStopTags(s);
+                                  if (tags.length === 0) return null;
+                                  return (
+                                    <div className="stop-tags">
+                                      {tags.map((tag, idx) => (
+                                        <span key={`${tag}-${idx}`} className="stop-tag">
+                                          {tag}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  );
+                                })()}
                                 {s.location_id && (
                                   <button
                                     type="button"
@@ -1075,8 +1149,27 @@ export const App: React.FC = () => {
         <LocationDetailModal locationId={locationId} onClose={() => setLocationId(null)} />
       )}
 
+      {view === "route" && showScrollTop && (
+        <button
+          type="button"
+          className="scroll-top-btn"
+          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          aria-label="Наверх"
+          title="Наверх"
+        >
+          ↑
+        </button>
+      )}
+
       <footer className="app-footer">
-        <div className="footer-brand">ёжтур</div>
+        <div className="footer-brand">
+          <img
+            src="/logo-wordmark.png"
+            alt="ёжтур"
+            className="footer-logo"
+            draggable={false}
+          />
+        </div>
         <p>
           Ёжтур — умный планировщик путешествий по России. За минуту создаём детальный маршрут
           под ваш бюджет, даты и интересы.

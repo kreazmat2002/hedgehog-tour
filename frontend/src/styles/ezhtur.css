@@ -2194,3 +2194,760 @@ textarea {
   max-width: 620px;
   font-size: 14px;
 }
+
+/* =========================================================
+   Правки по макетам: закреплённая шапка маршрута, теги точек,
+   вкладки в карточке локации
+   ========================================================= */
+
+/* --- Закреплённая шапка маршрута --- */
+.route-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: #fff;
+  margin-top: -8px;
+  padding-top: 6px;
+  padding-bottom: 2px;
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 12px 20px -18px rgba(31, 53, 88, 0.55);
+}
+
+.route-sticky .route-topbar {
+  margin-bottom: 10px;
+}
+
+.route-sticky .route-hero {
+  margin-bottom: 12px;
+}
+
+.route-sticky .route-tabs {
+  margin-bottom: 12px;
+}
+
+@media (max-width: 600px) {
+  .route-sticky {
+    margin-top: -6px;
+    padding-top: 4px;
+  }
+}
+
+/* --- Теги точек маршрута вместо длинных описаний --- */
+.stop-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 6px;
+  color: #6b7b92;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.stop-tag {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.stop-tag:not(:last-child)::after {
+  content: "•";
+  margin: 0 7px;
+  color: #b4c0d0;
+  font-weight: 900;
+}
+
+.stop-desc {
+  display: none;
+}
+
+/* --- Карточка локации: шапка, фото-карусель, вкладки --- */
+.location-modal-header {
+  padding: 22px 64px 14px 26px;
+  background: #fff;
+}
+
+.location-modal-header .location-modal-title {
+  margin: 4px 0 0;
+  font-size: 26px;
+}
+
+.location-photo-carousel {
+  position: relative;
+  background: #eaf3f8;
+}
+
+.location-photo-carousel .location-modal-photo {
+  height: 320px;
+}
+
+.location-photo-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--navy);
+  font-size: 30px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(10, 25, 45, 0.2);
+}
+
+.location-photo-arrow:hover {
+  background: #fff;
+}
+
+.location-photo-arrow-left {
+  left: 14px;
+}
+
+.location-photo-arrow-right {
+  right: 14px;
+}
+
+.location-photo-counter {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  z-index: 2;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(15, 29, 52, 0.55);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.location-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 0 16px;
+  background: #fff;
+  border-bottom: 1px solid var(--border);
+}
+
+.location-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 14px 8px;
+  border: none;
+  background: transparent;
+  color: #6f8098;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.location-tab:hover {
+  color: var(--navy);
+}
+
+.location-tab.active {
+  color: var(--brand-green-dark);
+}
+
+.location-tab.active::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -1px;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--brand-green);
+}
+
+.location-tab-count {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--brand-green-soft);
+  color: var(--brand-green-dark);
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.location-tab-panel {
+  min-height: 130px;
+}
+
+.location-modal-body .location-meta-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.location-star {
+  color: #e8a61d;
+}
+
+.location-empty {
+  padding: 30px 0;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.location-feature-list {
+  display: grid;
+  gap: 10px;
+}
+
+.location-feature-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 13px 15px;
+  border-radius: 14px;
+  background: #f5f8fd;
+  border: 1px solid #e9eff7;
+  color: #4f637f;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.location-feature-item b {
+  color: var(--navy);
+  font-size: 13px;
+  font-weight: 900;
+}
+
+@media (max-width: 640px) {
+  .location-modal-header {
+    padding: 18px 54px 12px 18px;
+  }
+
+  .location-modal-header .location-modal-title {
+    font-size: 22px;
+  }
+
+  .location-photo-carousel .location-modal-photo {
+    height: 220px;
+  }
+
+  .location-tabs {
+    padding: 0 6px;
+  }
+
+  .location-tab {
+    padding: 12px 4px;
+    font-size: 13px;
+  }
+
+  .location-modal-body .location-meta-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* =========================================================
+   Карта 2ГИС MapGL, дорожный маршрут, карточка точки
+   ========================================================= */
+.map-canvas-shell {
+  position: relative;
+  border-radius: 22px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: #e9f1f5;
+  z-index: 0;
+}
+
+.map-canvas-shell .map-wrap {
+  width: 100%;
+  height: 500px;
+  border: none;
+  border-radius: 0;
+  background: #eaf1e4;
+}
+
+.map-overlay-state {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+  background: rgba(234, 243, 248, 0.94);
+  color: var(--text-muted);
+  font-weight: 800;
+}
+
+.map-routing-status {
+  margin-top: 3px;
+  color: var(--brand-green-dark);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.map-routing-status.is-fallback {
+  color: #b06a19;
+}
+
+.map-marker-btn {
+  padding: 0;
+  cursor: pointer;
+  font-family: inherit;
+  line-height: 1;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.map-marker-btn:hover {
+  transform: scale(1.12);
+  box-shadow: 0 5px 14px rgba(31, 53, 88, 0.42);
+}
+
+.map-info-card {
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  z-index: 5;
+  width: min(350px, calc(100% - 28px));
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.97);
+  border: 1px solid rgba(226, 233, 243, 0.95);
+  box-shadow: 0 12px 30px rgba(31, 53, 88, 0.2);
+  color: var(--navy);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.map-info-close {
+  position: absolute;
+  right: 8px;
+  top: 6px;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 50%;
+  background: var(--surface-muted);
+  color: var(--navy);
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.map-info-close:hover {
+  background: var(--brand-green-soft);
+}
+
+.map-info-title {
+  margin: 2px 26px 4px 0;
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1.3;
+}
+
+.map-info-meta {
+  color: #5f7189;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.map-point-row-btn {
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.map-point-row-btn:hover {
+  background: #f1f7fb;
+  border-color: rgba(69, 182, 165, 0.32);
+}
+
+.map-point-row-btn.is-selected {
+  background: #edf8f6;
+  border-color: rgba(69, 182, 165, 0.55);
+  box-shadow: 0 4px 12px rgba(31, 53, 88, 0.06);
+}
+
+@media (max-width: 780px) {
+  .map-canvas-shell .map-wrap {
+    height: 380px;
+  }
+}
+
+/* =========================================================
+   Компактная закреплённая шапка маршрута, фиксированная
+   высота карточки локации, кнопка «Наверх»
+   ========================================================= */
+
+/* --- Компактная шапка маршрута: меньше высоты, больше места списку --- */
+.route-sticky {
+  padding-bottom: 4px;
+}
+
+.route-sticky .route-topbar {
+  margin-bottom: 6px;
+}
+
+.route-sticky .route-topbar-title {
+  font-size: 19px;
+}
+
+.route-hero,
+.route-hero.has-photo {
+  min-height: 0;
+  padding: 13px 18px;
+  margin-bottom: 8px;
+  border-radius: 20px;
+  align-items: center;
+}
+
+.route-hero-body,
+.route-hero.has-photo .route-hero-body {
+  max-width: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+}
+
+.route-hero-kicker {
+  margin-bottom: 2px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+.route-hero-region,
+.route-hero.has-photo .route-hero-region {
+  font-size: clamp(22px, 2.2vw, 28px);
+  line-height: 1.05;
+}
+
+.route-hero-title {
+  margin-top: 3px;
+  font-size: 13.5px;
+  line-height: 1.25;
+  opacity: 0.92;
+}
+
+.route-hero-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.route-hero-dates {
+  margin-top: 0;
+  padding: 4px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+  background: rgba(15, 34, 60, 0.26);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.route-hero-meta {
+  margin-top: 0;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.route-hero-meta span {
+  padding: 4px 9px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  background: rgba(15, 34, 60, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.route-sticky .route-tabs {
+  max-width: 440px;
+  padding: 3px;
+  margin-bottom: 6px;
+  border-radius: 14px;
+}
+
+.route-sticky .route-tabs button {
+  padding: 7px 10px;
+  border-radius: 11px;
+  font-size: 13.5px;
+}
+
+@media (max-width: 680px) {
+  .route-hero,
+  .route-hero.has-photo {
+    padding: 11px 14px;
+  }
+
+  .route-hero-body,
+  .route-hero.has-photo .route-hero-body {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .route-hero-side {
+    align-items: flex-start;
+  }
+
+  .route-hero-meta {
+    justify-content: flex-start;
+  }
+}
+
+/* --- Карточка локации: фиксированная высота, скролл внутри вкладок --- */
+.modal-card.location-modal {
+  display: flex;
+  flex-direction: column;
+  height: min(760px, calc(100vh - 48px));
+  max-height: min(760px, calc(100vh - 48px));
+  overflow: hidden;
+}
+
+.location-modal-header,
+.location-photo-carousel,
+.location-tabs {
+  flex: 0 0 auto;
+}
+
+.location-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.location-modal > .modal-state {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+/* --- Кнопка «Наверх» на странице маршрута --- */
+.scroll-top-btn {
+  position: fixed;
+  right: 26px;
+  bottom: 26px;
+  z-index: 90;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #45b6a5 0%, #2d9385 100%);
+  color: #fff;
+  font-size: 23px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 10px 24px rgba(31, 53, 88, 0.28);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+  animation: scrollTopIn 0.2s ease both;
+}
+
+.scroll-top-btn:hover {
+  transform: translateY(-2px);
+  background: linear-gradient(135deg, #52c3b2 0%, #339f90 100%);
+  box-shadow: 0 12px 28px rgba(31, 53, 88, 0.34);
+}
+
+.scroll-top-btn:active {
+  transform: translateY(0);
+}
+
+@keyframes scrollTopIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 600px) {
+  .scroll-top-btn {
+    right: 16px;
+    bottom: 16px;
+    width: 44px;
+    height: 44px;
+    font-size: 21px;
+  }
+
+  .modal-card.location-modal {
+    height: calc(100vh - 24px);
+    max-height: calc(100vh - 24px);
+  }
+}
+
+/* =========================================================
+   Фирменные логотипы «ёжтур»
+   ========================================================= */
+.brand-btn .brand-logo-wordmark {
+  display: block;
+  height: 34px;
+  width: auto;
+  object-fit: contain;
+}
+
+.auth-logo .auth-logo-img {
+  display: block;
+  height: 104px;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.welcome-copy .welcome-logo {
+  display: block;
+  height: clamp(96px, 10vw, 126px);
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  margin: 0 0 10px -4px;
+}
+
+.app-footer .footer-brand {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
+.app-footer .footer-logo {
+  display: block;
+  height: 30px;
+  width: auto;
+  object-fit: contain;
+  filter: brightness(0) invert(1);
+  opacity: 0.96;
+}
+
+@media (max-width: 600px) {
+  .brand-btn .brand-logo-wordmark {
+    height: 28px;
+  }
+
+  .auth-logo .auth-logo-img {
+    height: 86px;
+  }
+
+  .welcome-copy .welcome-logo {
+    height: 88px;
+    margin-left: -2px;
+  }
+}
+
+/* =========================================================
+   Иконка выхода в профиле
+   ========================================================= */
+.logout-icon {
+  display: block;
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  flex: 0 0 auto;
+  pointer-events: none;
+}
+
+.logout-icon-btn {
+  color: var(--navy);
+}
+
+.logout-icon-btn .logout-icon {
+  width: 19px;
+  height: 19px;
+  opacity: 0.82;
+}
+
+.logout-icon-btn:hover .logout-icon {
+  opacity: 1;
+}
+
+.btn-logout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.btn-logout .logout-icon {
+  width: 16px;
+  height: 16px;
+  opacity: 0.85;
+}
+
+/* =========================================================
+   Страница маршрута: чуть шире блок с информацией о поездке
+   ========================================================= */
+.page-shell--route {
+  max-width: 1280px;
+}
+
+@media (max-width: 1320px) {
+  .page-shell--route {
+    max-width: 100%;
+  }
+}
+
+/* =========================================================
+   Всплывающая карточка точки на карте 2ГИС — рядом с точкой
+   ========================================================= */
+.map-info-card {
+  left: auto;
+  top: auto;
+  width: min(340px, calc(100% - 20px));
+  z-index: 6;
+  padding: 14px 16px 13px;
+  overflow: visible;
+}
+
+.map-info-card--hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.map-info-card--top {
+  transform: translate(-50%, -100%);
+}
+
+.map-info-card--bottom {
+  transform: translate(-50%, 0);
+}
+
+.map-info-card::after {
+  content: "";
+  position: absolute;
+  left: var(--arrow-x, 50%);
+  width: 14px;
+  height: 14px;
+  background: rgba(255, 255, 255, 0.97);
+  border: 1px solid rgba(226, 233, 243, 0.95);
+  transform: translateX(-50%) rotate(45deg);
+  pointer-events: none;
+}
+
+.map-info-card--top::after {
+  bottom: -8px;
+  border-top: none;
+  border-left: none;
+}
+
+.map-info-card--bottom::after {
+  top: -8px;
+  border-bottom: none;
+  border-right: none;
+}
+
+.map-info-card--no-arrow::after {
+  display: none;
+}

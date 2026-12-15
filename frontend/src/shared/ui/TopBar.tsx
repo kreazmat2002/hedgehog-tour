@@ -15,9 +15,13 @@ export const TopBar: React.FC<TopBarProps> = ({
 }) => {
   return (
     <header className="topbar">
-      <button type="button" className="brand-btn" onClick={onHome}>
-        <span className="brand-badge">🦔</span>
-        <span className="brand-name">ёжтур</span>
+      <button type="button" className="brand-btn" onClick={onHome} aria-label="Ёжтур — на главную">
+        <img
+          src="/logo-wordmark.png"
+          alt="ёжтур"
+          className="brand-logo-wordmark"
+          draggable={false}
+        />
       </button>
 
       <div className="topbar-actions">

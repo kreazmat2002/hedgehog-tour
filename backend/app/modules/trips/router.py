@@ -372,6 +372,7 @@ async def _serialize_trip(
                    l.city_name AS location_city,
                    l.description AS location_description,
                    l.address AS location_address,
+                   lc.name AS category_name,
                    COALESCE(c.name, l.city_name, '') AS city_name,
                    c.latitude, c.longitude,
                    (
@@ -382,6 +383,7 @@ async def _serialize_trip(
                    ) AS location_photo_url
             FROM day_activities a
             LEFT JOIN locations l ON l.location_id = a.location_id
+            LEFT JOIN location_categories lc ON lc.category_id = l.category_id
             LEFT JOIN cities c ON c.city_id = l.city_id
             WHERE a.day_id = $1::uuid
             ORDER BY a.order_index ASC, a.start_time ASC
@@ -429,6 +431,7 @@ async def _serialize_trip(
                     "title": title,
                     "address_text": address_text,
                     "description": description,
+                    "category_label": a["category_name"] or "",
                     "notes": a["notes"] or "",
                     "is_replaced": bool(a["is_replaced"]),
                     "stop_kind": kind,
@@ -818,8 +821,10 @@ async def _build_fallback_trip(conn, region, params: SearchParamsIn) -> dict:
     locs = await conn.fetch(
         """
         SELECT l.location_id, l.name, l.address, l.city_name, l.description,
-               l.visit_time_minutes, l.cost, c.latitude, c.longitude
+               l.visit_time_minutes, l.cost, lc.name AS category_name,
+               c.latitude, c.longitude
         FROM locations l
+        LEFT JOIN location_categories lc ON lc.category_id = l.category_id
         LEFT JOIN cities c ON c.city_id = l.city_id
         WHERE l.region_id = $1::uuid
         ORDER BY l.name ASC
@@ -867,6 +872,7 @@ async def _build_fallback_trip(conn, region, params: SearchParamsIn) -> dict:
                     "title": loc["name"],
                     "address_text": loc["address"] or "",
                     "description": loc["description"] or "",
+                    "category_label": loc["category_name"] or "",
                     "is_replaced": False,
                     "stop_kind": "location",
                     "latitude": float(loc["latitude"]) if loc["latitude"] is not None else None,

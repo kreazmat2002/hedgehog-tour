@@ -57,8 +57,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess, onCancel }) => 
           ←
         </button>
         <div className="auth-logo">
-          <span className="brand-badge brand-badge-lg">🦔</span>
-          <span className="brand-name">ёжтур</span>
+          <img
+            src="/logo-full.png"
+            alt="Ёжтур"
+            className="auth-logo-img"
+            draggable={false}
+          />
         </div>
       </div>
 

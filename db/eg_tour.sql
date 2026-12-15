@@ -584,18 +584,16 @@ b499ea7a-dfad-4d80-a5fc-553b2f231659	a1db0c2c-5b90-44a7-a26c-eda375fa305d	Обу
 --
 
 COPY public.location_photos (photo_id, location_id, url, is_main) FROM stdin;
-\.
+e5866ae8-310d-4fd2-877a-489a1e04fa7f	a1db0c2c-5b90-44a7-a26c-eda375fa305d	/locations/chernov-palec-1.jpg	t
+b5196310-dd65-4e05-85c7-dc12e8ee0887	a1db0c2c-5b90-44a7-a26c-eda375fa305d	/locations/chernov-palec-2.jpg	f
+c8d5a3ef-fa61-493a-8c3c-f8bc494d5a3c	aa2176b3-bada-4665-ac98-ecb87d4d9b8b	/locations/kamyshlinsky-vodopad-1.jpg	t
+1d3fe1cf-cd1b-4a6c-b012-98820c7033cd	aa2176b3-bada-4665-ac98-ecb87d4d9b8b	/locations/kamyshlinsky-vodopad-2.jpg	f
+259ded59-d146-4149-8b3f-023ebb3e024b	aa2176b3-bada-4665-ac98-ecb87d4d9b8b	/locations/kamyshlinsky-vodopad-3.png	f
+c11523db-aa6a-4cf1-9d54-2de86933bbfc	155d8562-5df0-469a-8985-9da4ef8dba86	/locations/geyzernoe-ozero-1.jpg	t
+eb027e4d-8177-493d-943a-53af1607b65b	155d8562-5df0-469a-8985-9da4ef8dba86	/locations/geyzernoe-ozero-2.jpg	f
+8adca98c-bd0b-4aed-8b63-011693bbf1fd	155d8562-5df0-469a-8985-9da4ef8dba86	/locations/geyzernoe-ozero-3.jpg	f
+a4f8a353-6fdd-461c-b315-e82f565bb6d5	155d8562-5df0-469a-8985-9da4ef8dba86	/locations/geyzernoe-ozero-4.jpg	f
 
-
---
--- TOC entry 5148 (class 0 OID 17427)
--- Dependencies: 228
--- Data for Name: location_reviews; Type: TABLE DATA; Schema: public; Owner: postgres
---
-
-COPY public.location_reviews (review_id, location_id, source, author_name, rating, review_text, created_at) FROM stdin;
-6995b9ab-90d7-44f7-9aff-97d5844b1655	a1db0c2c-5b90-44a7-a26c-eda375fa305d	Ежтур	Ольга	5	Отличный вид на долину, удобно заехать по пути.	15.05.2026
-de85036a-d398-4694-8ee2-5f62e489cff0	aa2176b3-bada-4665-ac98-ecb87d4d9b8b	Ежтур	Артём	5	Интересная прогулка, закладывайте больше времени на переход.	02.06.2026
 \.
 
 
